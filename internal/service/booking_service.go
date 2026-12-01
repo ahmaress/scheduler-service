@@ -80,6 +80,37 @@ func (s *BookingService) CreateBooking(ctx context.Context, userID string, req C
 	return out, nil
 }
 
+func (s *BookingService) CancelBooking(ctx context.Context, id string) error {
+	status, err := s.Repo.GetBookingStatus(ctx, s.DB, id)
+	if err == pgx.ErrNoRows {
+		return errors.New("booking not found")
+	}
+	if err != nil {
+		return err
+	}
+	if status == "cancelled" {
+		return errors.New("already cancelled")
+	}
+	rows, err := s.Repo.CancelBooking(ctx, s.DB, id)
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return errors.New("booking not found")
+	}
+	return nil
+}
+
+type createBookingRequest struct {
+	CandidateEmail string
+	Start          time.Time
+	End            time.Time
+	Source         string
+	Type           string
+	Description    string
+	Title          string
+}
+
 type CreateBookingParams struct {
 	CandidateEmail string
 	Start          time.Time
