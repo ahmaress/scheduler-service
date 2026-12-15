@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"scheduler-service/internal/models"
@@ -64,3 +65,59 @@ func (h *AvailabilityHandlers) SetAvailability(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, filtered)
 }
+
+// PUT /users/:id/availability/:rule_id
+// Accepts single availability rule object (id comes from path parameter)
+func (h *AvailabilityHandlers) UpdateAvailability(c *gin.Context) {
+	userID := c.Param("id")
+	ruleID := c.Param("rule_id")
+
+	var payload models.AvailabilityRule
+	if err := c.BindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Use rule_id from path, ignore any id in body
+	res, err := h.AvailSv.UpdateAvailability(c.Request.Context(), userID, ruleID, &payload)
+	if err == pgx.ErrNoRows {
+		c.JSON(http.StatusNotFound, gin.H{"error": "availability rule not found"})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Only include updated_at_utc in response
+	type UpdatedAvailability struct {
+		ID             string    `json:"id"`
+		UserID         string    `json:"user_id"`
+		Type           string    `json:"type,omitempty"`
+		Event          string    `json:"event,omitempty"`
+		DaysOfWeek     []int     `json:"days_of_week"`
+		StartTime      string    `json:"start_time"`
+		EndTime        string    `json:"end_time"`
+		SlotLengthMins int       `json:"slot_length_minutes"`
+		Title          string    `json:"title,omitempty"`
+		Available      bool      `json:"available"`
+		IsRecurring    bool      `json:"is_recurring"`
+		UpdatedAtUTC   time.Time `json:"updated_at_utc"`
+	}
+	filtered := UpdatedAvailability{
+		ID:             res.ID,
+		UserID:         res.UserID,
+		Type:           res.Type,
+		Event:          res.Event,
+		DaysOfWeek:     res.DaysOfWeek,
+		StartTime:      res.StartTime,
+		EndTime:        res.EndTime,
+		SlotLengthMins: res.SlotLengthMins,
+		Title:          res.Title,
+		Available:      res.Available,
+		IsRecurring:    res.IsRecurring,
+		UpdatedAtUTC:   res.UpdatedAt,
+	}
+	c.JSON(http.StatusOK, filtered)
+}
+
