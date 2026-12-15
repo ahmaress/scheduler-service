@@ -121,3 +121,31 @@ func (h *AvailabilityHandlers) UpdateAvailability(c *gin.Context) {
 	c.JSON(http.StatusOK, filtered)
 }
 
+// DELETE /users/:id/availability/:rule_id
+func (h *AvailabilityHandlers) DeleteAvailability(c *gin.Context) {
+	userID := c.Param("id")
+	ruleID := c.Param("rule_id")
+
+	err := h.AvailSv.DeleteAvailability(c.Request.Context(), userID, ruleID)
+	if err == pgx.ErrNoRows {
+		c.JSON(http.StatusNotFound, gin.H{"error": "availability rule not found"})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "availability rule deleted successfully"})
+}
+
+// GET /users/:id/availability
+func (h *AvailabilityHandlers) ListAvailability(c *gin.Context) {
+	userID := c.Param("id")
+	rules, err := h.AvailSv.ListAvailability(c.Request.Context(), userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, rules)
+}
+
