@@ -149,3 +149,41 @@ func (h *AvailabilityHandlers) ListAvailability(c *gin.Context) {
 	c.JSON(http.StatusOK, rules)
 }
 
+// GET /users/:id/slots?from=ISO&to=ISO
+func (h *AvailabilityHandlers) GetSlots(c *gin.Context) {
+	userID := c.Param("id")
+	fromStr := c.Query("from")
+	toStr := c.Query("to")
+	if fromStr == "" || toStr == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "from and to required (ISO8601)"})
+		return
+	}
+	from, err := time.Parse(time.RFC3339, fromStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid from"})
+		return
+	}
+	to, err := time.Parse(time.RFC3339, toStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid to"})
+		return
+	}
+	if !from.Before(to) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "from must be before to"})
+		return
+	}
+	slots, err := h.AvailSv.GenerateAvailableSlots(c.Request.Context(), userID, from.UTC(), to.UTC())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if len(slots) == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"message": "No available slots found for the specified date range",
+			"slots":   []service.Slot{},
+		})
+		return
+	}
+	c.JSON(http.StatusOK, slots)
+}
+
