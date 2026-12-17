@@ -232,3 +232,53 @@ func (h *AvailabilityHandlers) GetSlotsByEvent(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, slots)
 }
+
+type createBookingReq struct {
+	UserID         string `json:"user_id"`
+	CandidateEmail string `json:"candidate_email" binding:"required,email"`
+	StartAtUTCStr  string `json:"start_at_utc" binding:"required"`
+	EndAtUTCStr    string `json:"end_at_utc" binding:"required"`
+	Source         string `json:"source,omitempty"`
+	Type           string `json:"type,omitempty"`
+	Description    string `json:"description,omitempty"`
+	Title          string `json:"title,omitempty"`
+}
+
+// GET /users/:id/bookings
+func (h *AvailabilityHandlers) ListBookings(c *gin.Context) {
+	userID := c.Param("id")
+	fromStr := c.Query("from")
+	toStr := c.Query("to")
+
+	ctx := c.Request.Context()
+
+	var (
+		from time.Time
+		to   time.Time
+		err  error
+	)
+
+	if fromStr != "" && toStr != "" {
+		from, err = time.Parse(time.RFC3339, fromStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid from"})
+			return
+		}
+		to, err = time.Parse(time.RFC3339, toStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid to"})
+			return
+		}
+		if !from.Before(to) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "from must be before to"})
+			return
+		}
+	}
+
+	bookings, err := h.BookSv.ListBookings(ctx, userID, from, to, fromStr != "" && toStr != "")
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, bookings)
+}
