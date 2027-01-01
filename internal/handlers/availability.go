@@ -282,3 +282,78 @@ func (h *AvailabilityHandlers) ListBookings(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, bookings)
 }
+
+// POST /users/:id/bookings
+func (h *AvailabilityHandlers) CreateBooking(c *gin.Context) {
+	userID := c.Param("id")
+	var req createBookingReq
+	if err := c.BindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	start, err := time.Parse(time.RFC3339, req.StartAtUTCStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid start_at_utc"})
+		return
+	}
+	end, err := time.Parse(time.RFC3339, req.EndAtUTCStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid end_at_utc"})
+		return
+	}
+	if !start.Before(end) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "start must be before end"})
+		return
+	}
+
+	booking, err := h.BookSv.CreateBooking(c.Request.Context(), userID, serviceCreateReq(req, start, end))
+	if err != nil {
+		if err.Error() == "slot already booked" {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
+		if err.Error() == "slot not available" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	response := gin.H{
+		"id":              booking.ID,
+		"user_id":         booking.UserID,
+		"candidate_email": booking.CandidateEmail,
+		"status":          booking.Status,
+		"start_at_utc":    booking.StartAtUTC,
+		"end_at_utc":      booking.EndAtUTC,
+		"created_at":      booking.CreatedAt,
+	}
+	if req.Source != "" {
+		response["source"] = req.Source
+	}
+	if req.Type != "" {
+		response["type"] = req.Type
+	}
+	if req.Description != "" {
+		response["description"] = req.Description
+	}
+	if req.Title != "" {
+		response["title"] = req.Title
+	}
+
+	c.JSON(http.StatusCreated, response)
+}
+
+func serviceCreateReq(req createBookingReq, start, end time.Time) service.CreateBookingParams {
+	return service.CreateBookingParams{
+		CandidateEmail: req.CandidateEmail,
+		Start:          start,
+		End:            end,
+		Source:         req.Source,
+		Type:           req.Type,
+		Description:    req.Description,
+		Title:          req.Title,
+	}
+}
